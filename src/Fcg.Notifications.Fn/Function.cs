@@ -1,0 +1,103 @@
+using System.Text.Json;
+using Amazon.Lambda.Core;
+using Amazon.Lambda.Serialization.SystemTextJson;
+using Fcg.Notifications.Fn.Abstractions;
+using MassTransit.Serialization;
+using Microsoft.Extensions.Logging;
+
+// Declara o serializador usado pelo runtime na entrada e na saída. É o que faz o
+// parâmetro do método de entrada chegar como elemento JSON bruto.
+[assembly: LambdaSerializer(typeof(DefaultLambdaJsonSerializer))]
+
+namespace Fcg.Notifications.Fn;
+
+// Orquestra o lote de mensagens recebido. Para cada mensagem: decodifica, abre o escopo
+// de log, verifica se já foi processada, despacha e aplica a política de erro. Não
+// conhece o mapeamento de negócio.
+public sealed class Function(
+    IIdempotencyStore idempotency,
+    MessageDispatcher dispatcher,
+    ILogger<Function> logger
+)
+{
+    // Entrada invocada pelo runtime. O token deriva do tempo restante da execução, para
+    // que um estouro de tempo cancele o processamento de forma cooperativa em vez de ser
+    // interrompido no meio de uma mensagem.
+    public async Task HandleAsync(JsonElement evento, ILambdaContext context)
+    {
+        using CancellationTokenSource cts = new(context.RemainingTime);
+
+        await ProcessarLoteAsync(evento, cts.Token);
+    }
+
+    // O gatilho entrega o payload como elemento JSON bruto. A raiz agrupa as mensagens
+    // por fila, em listas.
+    internal async Task ProcessarLoteAsync(JsonElement evento, CancellationToken ct)
+    {
+        foreach (string base64Body in ExtrairMensagens(evento))
+        {
+            MessageEnvelope envelope = EnvelopeParser.Parse(base64Body);
+
+            using IDisposable? escopo = logger.BeginScope(
+                new Dictionary<string, object>
+                {
+                    ["messageId"] = envelope.MessageId ?? "desconhecido",
+                    ["correlationId"] = envelope.CorrelationId ?? "desconhecido",
+                }
+            );
+
+            try
+            {
+                if (envelope.MessageId is null)
+                {
+                    throw new InvalidOperationException(
+                        "Mensagem sem identificador, não é possível deduplicar."
+                    );
+                }
+
+                if (!await idempotency.TryMarkAsync(envelope.MessageId, ct))
+                {
+                    logger.LogInformation("Mensagem já processada anteriormente. Ignorando.");
+                    continue;
+                }
+
+                await dispatcher.DispatchAsync(envelope, ct);
+            }
+            catch (Exception ex) when (ClassificadorErro.EhTransiente(ex))
+            {
+                // Falha temporária: relança para que a mensagem seja reentregue.
+                logger.LogWarning(ex, "Falha temporária. Relançando para nova entrega.");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Falha definitiva: registra e absorve, para que uma única mensagem
+                // problemática não impeça o processamento das demais do lote.
+                logger.LogError(ex, "Mensagem inválida. Descartando após registro.");
+            }
+        }
+    }
+
+    // A raiz do gatilho agrupa as mensagens por fila. Cada mensagem carrega o corpo
+    // codificado em base64 no campo de dado. Percorre todas as filas e todas as
+    // mensagens, sem assumir mensagem única, porque o contrato é de lista.
+    private static IEnumerable<string> ExtrairMensagens(JsonElement evento)
+    {
+        if (!evento.TryGetProperty("rmqMessagesByQueue", out JsonElement porFila))
+        {
+            yield break;
+        }
+
+        foreach (JsonProperty fila in porFila.EnumerateObject())
+        {
+            foreach (JsonElement mensagem in fila.Value.EnumerateArray())
+            {
+                if (mensagem.TryGetProperty("data", out JsonElement dado))
+                {
+                    yield return dado.GetString()
+                        ?? throw new InvalidOperationException("Campo de dado vazio na mensagem.");
+                }
+            }
+        }
+    }
+}
