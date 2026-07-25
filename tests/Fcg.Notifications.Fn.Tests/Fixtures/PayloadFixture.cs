@@ -10,7 +10,9 @@ namespace Fcg.Notifications.Fn.Tests;
 // seja exercitada contra o payload de fio e não contra um documento escrito à mão.
 internal static class PayloadFixture
 {
+    private const string UrnUsuario = "urn:message:Fcg.Contracts.Events:UserCreatedEvent";
     private const string UrnPagamento = "urn:message:Fcg.Contracts.Events:PaymentProcessedEvent";
+    private const string FilaSintetica = "sintetica.fcg-notifications-fn::/";
 
     public static string PrimeiraMensagemBase64()
     {
@@ -22,6 +24,36 @@ internal static class PayloadFixture
 
         return primeiraMensagem.GetProperty("data").GetString()
             ?? throw new InvalidOperationException("Campo de dado vazio na amostra.");
+    }
+
+    // A raiz da amostra capturada, na forma exata em que o gatilho a entrega.
+    public static JsonElement LoteReal()
+    {
+        using var documento = JsonDocument.Parse(File.ReadAllText(Caminho()));
+
+        return documento.RootElement.Clone();
+    }
+
+    // Monta uma raiz de gatilho com os corpos informados, na mesma forma da amostra: um
+    // agrupamento por fila apontando para a lista de mensagens. É o que permite exercitar
+    // lote de mais de uma mensagem, que a amostra não tem.
+    public static JsonElement Lote(params string[] mensagensBase64)
+    {
+        JsonArray mensagens = [];
+
+        foreach (string dado in mensagensBase64)
+        {
+            mensagens.Add(new JsonObject { ["data"] = dado });
+        }
+
+        JsonObject raiz = new()
+        {
+            ["rmqMessagesByQueue"] = new JsonObject { [FilaSintetica] = mensagens },
+        };
+
+        using var documento = JsonDocument.Parse(raiz.ToJsonString());
+
+        return documento.RootElement.Clone();
     }
 
     // O caso de criação de usuário sai da amostra capturada. Os dois casos de pagamento
@@ -48,6 +80,42 @@ internal static class PayloadFixture
 
     public static MessageEnvelope EnvelopeComTipo(string urn) => Sintetizar(urn, new JsonObject());
 
+    // Desserializa o corpo pelas mesmas opções da produção, para que o teste de contrato
+    // exercite a convenção de serialização do produtor e não uma leitura própria.
+    public static T LerEvento<T>(string caso)
+    {
+        MessageEnvelope envelope = Envelope(caso);
+
+        if (envelope.Message is not JsonElement corpo)
+        {
+            throw new InvalidOperationException(
+                $"Corpo do envelope em formato inesperado para {typeof(T).Name}."
+            );
+        }
+
+        return corpo.Deserialize<T>(SystemTextJsonMessageSerializer.Options)
+            ?? throw new InvalidOperationException($"Corpo nulo para {typeof(T).Name}.");
+    }
+
+    public static string Base64DeUsuario(string messageId, string correlationId) =>
+        Codificar(MontarEnvelope(UrnUsuario, CorpoDeUsuario(), messageId, correlationId));
+
+    public static string Base64ComTipo(string urn) =>
+        Codificar(MontarEnvelope(urn, new JsonObject(), Guid.NewGuid().ToString(), null));
+
+    public static string Base64SemIdentificador() =>
+        Codificar(MontarEnvelope(UrnUsuario, CorpoDeUsuario(), null, null));
+
+    private static JsonObject CorpoDeUsuario() =>
+        new()
+        {
+            ["eventVersion"] = 1,
+            ["occurredAt"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["userId"] = Guid.NewGuid().ToString(),
+            ["name"] = "Ana",
+            ["email"] = "ana@fcg.com",
+        };
+
     private static JsonObject CorpoDePagamento(PaymentStatus status, string? motivo) =>
         new()
         {
@@ -68,11 +136,21 @@ internal static class PayloadFixture
 
     // Passa pelo mesmo decodificador da produção, para que o envelope montado chegue ao
     // roteador pelo caminho que uma mensagem real percorreria.
-    private static MessageEnvelope Sintetizar(string urnTipo, JsonObject corpo)
-    {
-        JsonObject envelope = new()
+    private static MessageEnvelope Sintetizar(string urnTipo, JsonObject corpo) =>
+        EnvelopeParser.Parse(
+            Codificar(MontarEnvelope(urnTipo, corpo, Guid.NewGuid().ToString(), null))
+        );
+
+    private static JsonObject MontarEnvelope(
+        string urnTipo,
+        JsonObject corpo,
+        string? messageId,
+        string? correlationId
+    ) =>
+        new()
         {
-            ["messageId"] = Guid.NewGuid().ToString(),
+            ["messageId"] = messageId,
+            ["correlationId"] = correlationId,
             ["conversationId"] = Guid.NewGuid().ToString(),
             ["sourceAddress"] = "rabbitmqs://broker/fcg-payments",
             ["destinationAddress"] = "rabbitmqs://broker/payment-processed",
@@ -81,10 +159,8 @@ internal static class PayloadFixture
             ["sentTime"] = DateTimeOffset.UtcNow.ToString("O"),
         };
 
-        byte[] bytes = Encoding.UTF8.GetBytes(envelope.ToJsonString());
-
-        return EnvelopeParser.Parse(Convert.ToBase64String(bytes));
-    }
+    private static string Codificar(JsonObject envelope) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(envelope.ToJsonString()));
 
     private static string Caminho() => Path.Combine("Fixtures", "payload-esm-real.json");
 }

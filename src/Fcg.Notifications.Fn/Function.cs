@@ -3,6 +3,7 @@ using Amazon.Lambda.Core;
 using Amazon.Lambda.Serialization.SystemTextJson;
 using Fcg.Notifications.Fn.Abstractions;
 using MassTransit.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 // Declara o serializador usado pelo runtime na entrada e na saída. É o que faz o
@@ -20,6 +21,18 @@ public sealed class Function(
     ILogger<Function> logger
 )
 {
+    // Preguiçoso e estático: a composição custa a construção do cliente do banco e é
+    // reaproveitada por todas as invocações que caírem na mesma instância de execução.
+    private static readonly Lazy<IServiceProvider> s_provedor = new(Startup.Construir);
+
+    private static T Dep<T>()
+        where T : notnull => s_provedor.Value.GetRequiredService<T>();
+
+    // O runtime ativa o tipo sem argumentos, então esta sobrecarga existe para satisfazê-lo.
+    // O construtor primário permanece, e é por ele que os testes injetam dublês.
+    public Function()
+        : this(Dep<IIdempotencyStore>(), Dep<MessageDispatcher>(), Dep<ILogger<Function>>()) { }
+
     // Entrada invocada pelo runtime. O token deriva do tempo restante da execução, para
     // que um estouro de tempo cancele o processamento de forma cooperativa em vez de ser
     // interrompido no meio de uma mensagem.

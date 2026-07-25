@@ -1,0 +1,176 @@
+using System.Text.Json;
+using Fcg.Notifications.Fn.Abstractions;
+using Fcg.Notifications.Fn.Handlers;
+using Fcg.Notifications.Fn.Tests.Idempotencia;
+using FluentAssertions;
+using MassTransit.Serialization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+
+namespace Fcg.Notifications.Fn.Tests;
+
+// Orquestração do lote: percurso, deduplicação, escopo de log e política de erro. O
+// roteador é o real; a fronteira de deduplicação é substituída por dublê.
+public class FunctionTests
+{
+    [Fact]
+    public async Task DeveProcessarLoteRealProduzindoBoasVindasUmaVez()
+    {
+        var contexto = new ContextoDeFuncao();
+
+        await contexto.Funcao.ProcessarLoteAsync(PayloadFixture.LoteReal(), CancellationToken.None);
+
+        contexto.BoasVindas.Collector.GetSnapshot().Should().ContainSingle();
+        contexto.Confirmacao.Collector.GetSnapshot().Should().BeEmpty();
+        contexto.Recusa.Collector.GetSnapshot().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task DeveIgnorarMensagemJaMarcadaESeguirOLaco()
+    {
+        MessageEnvelope envelope = PayloadFixture.Envelope("user-created");
+        var contexto = new ContextoDeFuncao(new IdempotencyStoreEmMemoria(envelope.MessageId!));
+
+        await contexto.Funcao.ProcessarLoteAsync(PayloadFixture.LoteReal(), CancellationToken.None);
+
+        contexto.BoasVindas.Collector.GetSnapshot().Should().BeEmpty();
+        contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Which.Level.Should()
+            .Be(LogLevel.Information);
+    }
+
+    [Fact]
+    public async Task DeveAbsorverEnvelopeSemIdentificadorComoFalhaDefinitiva()
+    {
+        var contexto = new ContextoDeFuncao();
+        JsonElement lote = PayloadFixture.Lote(PayloadFixture.Base64SemIdentificador());
+
+        await contexto.Funcao.ProcessarLoteAsync(lote, CancellationToken.None);
+
+        contexto.BoasVindas.Collector.GetSnapshot().Should().BeEmpty();
+        contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Which.Level.Should()
+            .Be(LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task DeveRelancarFalhaTemporariaVindaDoRoteamento()
+    {
+        var contexto = new ContextoDeFuncao(
+            falhaNoRoteamento: new TimeoutException("Destino indisponível.")
+        );
+
+        Func<Task> acao = () =>
+            contexto.Funcao.ProcessarLoteAsync(PayloadFixture.LoteReal(), CancellationToken.None);
+
+        await acao.Should().ThrowAsync<TimeoutException>();
+    }
+
+    [Fact]
+    public async Task DeveAbsorverFalhaDefinitivaESeguirComAsMensagensSeguintes()
+    {
+        var contexto = new ContextoDeFuncao();
+        JsonElement lote = PayloadFixture.Lote(
+            PayloadFixture.Base64ComTipo("urn:message:Outro:Evento"),
+            PayloadFixture.PrimeiraMensagemBase64()
+        );
+
+        await contexto.Funcao.ProcessarLoteAsync(lote, CancellationToken.None);
+
+        contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Which.Level.Should()
+            .Be(LogLevel.Error);
+        contexto.BoasVindas.Collector.GetSnapshot().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task DeveCarregarIdentificacaoECorrelacaoNoEscopoDoRegistro()
+    {
+        string identificador = Guid.NewGuid().ToString();
+        string correlacao = Guid.NewGuid().ToString();
+        var contexto = new ContextoDeFuncao(new IdempotencyStoreEmMemoria(identificador));
+        JsonElement lote = PayloadFixture.Lote(
+            PayloadFixture.Base64DeUsuario(identificador, correlacao)
+        );
+
+        await contexto.Funcao.ProcessarLoteAsync(lote, CancellationToken.None);
+
+        FakeLogRecord registro = contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Subject;
+        var escopo =
+            (IReadOnlyDictionary<string, object>)registro.Scopes.Should().ContainSingle().Subject!;
+
+        escopo["messageId"].Should().Be(identificador);
+        escopo["correlationId"].Should().Be(correlacao);
+    }
+}
+
+// Os handlers herdados apenas registram, então o registrador falso de cada um é o ponto de
+// observação do efeito. O registrador do orquestrador é onde o escopo por mensagem aparece.
+internal sealed class ContextoDeFuncao
+{
+    public ContextoDeFuncao(
+        IIdempotencyStore? idempotencia = null,
+        Exception? falhaNoRoteamento = null
+    )
+    {
+        Idempotencia = idempotencia ?? new IdempotencyStoreEmMemoria();
+
+        ILogger<EnviarBoasVindasHandler> logBoasVindas = falhaNoRoteamento is null
+            ? BoasVindas
+            : new LoggerQueFalha<EnviarBoasVindasHandler>(falhaNoRoteamento);
+
+        Funcao = new Function(
+            Idempotencia,
+            new MessageDispatcher(
+                new EnviarBoasVindasHandler(logBoasVindas),
+                new EnviarConfirmacaoHandler(Confirmacao),
+                new EnviarRecusaHandler(Recusa)
+            ),
+            Orquestrador
+        );
+    }
+
+    public IIdempotencyStore Idempotencia { get; }
+
+    public FakeLogger<EnviarBoasVindasHandler> BoasVindas { get; } = new();
+
+    public FakeLogger<EnviarConfirmacaoHandler> Confirmacao { get; } = new();
+
+    public FakeLogger<EnviarRecusaHandler> Recusa { get; } = new();
+
+    public FakeLogger<Function> Orquestrador { get; } = new();
+
+    public Function Funcao { get; }
+}
+
+// Registrador que falha ao registrar. Como o efeito dos handlers herdados é registrar em
+// log, é por aqui que uma falha nasce dentro do roteamento sem tocar em código herdado nem
+// exigir interface criada só para teste.
+internal sealed class LoggerQueFalha<T>(Exception falha) : ILogger<T>
+{
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+        LogLevel logLevel,
+        EventId eventId,
+        TState state,
+        Exception? exception,
+        Func<TState, Exception?, string> formatter
+    ) => throw falha;
+}
