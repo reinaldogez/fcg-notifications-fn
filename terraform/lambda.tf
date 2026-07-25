@@ -1,0 +1,39 @@
+# O broker é resolvido pelo nome, sem identificador fixo e sem leitura do estado de
+# outra frente.
+data "aws_mq_broker" "principal" {
+  broker_name = var.broker_name
+}
+
+# Nenhum bloco de rede é declarado: quem alcança o broker é o serviço de integração, e
+# colocar a função na rede privada só acrescentaria tempo de inicialização. É ponto de
+# ajuste na primeira aplicação — se a integração exigir o contrário, entram as sub-redes
+# privadas e o grupo de segurança do broker.
+resource "aws_lambda_function" "fn" {
+  function_name = var.function_name
+  role          = aws_iam_role.lambda.arn
+
+  runtime = "dotnet10"
+  handler = "Fcg.Notifications.Fn::Fcg.Notifications.Fn.Function::HandleAsync"
+
+  filename         = var.package_path
+  source_code_hash = filebase64sha256(var.package_path)
+
+  memory_size = var.memory_size
+  timeout     = 30
+
+  # Limite baixo de execuções simultâneas protege o orçamento e o broker.
+  reserved_concurrent_executions = 2
+
+  environment {
+    variables = {
+      IDEMPOTENCY_TABLE_NAME  = aws_dynamodb_table.idempotency.name
+      IDEMPOTENCY_TTL_HOURS   = tostring(var.idempotency_ttl_hours)
+      POWERTOOLS_SERVICE_NAME = var.function_name
+    }
+  }
+
+  depends_on = [
+    aws_iam_role_policy.lambda,
+    aws_cloudwatch_log_group.fn,
+  ]
+}
