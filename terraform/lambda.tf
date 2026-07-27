@@ -21,8 +21,11 @@ resource "aws_lambda_function" "fn" {
   memory_size = var.memory_size
   timeout     = 30
 
-  # Limite baixo de execuções simultâneas protege o orçamento e o broker.
-  reserved_concurrent_executions = 2
+  # Limite baixo de execuções simultâneas protege o orçamento e o broker. Contas com
+  # teto de concorrência no piso não permitem reserva alguma, porque a plataforma exige
+  # manter um mínimo não reservado: nesse caso o valor negativo desliga a reserva e o
+  # próprio teto da conta faz o papel de limite.
+  reserved_concurrent_executions = var.reserved_concurrency
 
   environment {
     variables = {

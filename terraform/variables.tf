@@ -46,6 +46,15 @@ variable "memory_size" {
   default     = 128
 }
 
+# Menos um desliga a reserva e deixa a função usar o pool não reservado da conta. É o
+# valor exigido onde o teto de concorrência está no piso, porque qualquer reserva
+# derrubaria o mínimo não reservado que a plataforma protege.
+variable "reserved_concurrency" {
+  description = "Execuções simultâneas reservadas. Menos um desliga a reserva."
+  type        = number
+  default     = -1
+}
+
 variable "log_retention_days" {
   description = "Dias de retenção dos registros."
   type        = number

@@ -59,6 +59,29 @@ public class FunctionTests
             .Be(LogLevel.Error);
     }
 
+    // A decodificação do envelope acontece por mensagem e precisa estar protegida: um
+    // corpo malformado é falha de uma mensagem só, e escapar daqui derrubaria o lote
+    // inteiro em vez de descartar a mensagem problemática.
+    [Fact]
+    public async Task DeveAbsorverEnvelopeMalformadoComoFalhaDefinitiva()
+    {
+        var contexto = new ContextoDeFuncao();
+        string corpoInvalido = Convert.ToBase64String(
+            System.Text.Encoding.UTF8.GetBytes("{isto nao e json valido")
+        );
+        JsonElement lote = PayloadFixture.Lote(corpoInvalido);
+
+        await contexto.Funcao.ProcessarLoteAsync(lote, CancellationToken.None);
+
+        contexto.BoasVindas.Collector.GetSnapshot().Should().BeEmpty();
+        contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Which.Level.Should()
+            .Be(LogLevel.Error);
+    }
+
     [Fact]
     public async Task DeveRelancarFalhaTemporariaVindaDoRoteamento()
     {

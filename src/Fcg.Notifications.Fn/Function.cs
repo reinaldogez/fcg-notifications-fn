@@ -49,18 +49,20 @@ public sealed class Function(
     {
         foreach (string base64Body in ExtrairMensagens(evento))
         {
-            MessageEnvelope envelope = EnvelopeParser.Parse(base64Body);
-
-            using IDisposable? escopo = logger.BeginScope(
-                new Dictionary<string, object>
-                {
-                    ["messageId"] = envelope.MessageId ?? "desconhecido",
-                    ["correlationId"] = envelope.CorrelationId ?? "desconhecido",
-                }
-            );
-
+            // A decodificação fica dentro da região protegida: envelope malformado é
+            // falha de uma mensagem só, e não pode derrubar o lote inteiro.
             try
             {
+                MessageEnvelope envelope = EnvelopeParser.Parse(base64Body);
+
+                using IDisposable? escopo = logger.BeginScope(
+                    new Dictionary<string, object>
+                    {
+                        ["messageId"] = envelope.MessageId ?? "desconhecido",
+                        ["correlationId"] = envelope.CorrelationId ?? "desconhecido",
+                    }
+                );
+
                 if (envelope.MessageId is null)
                 {
                     throw new InvalidOperationException(
