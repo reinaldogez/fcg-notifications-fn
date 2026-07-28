@@ -21,6 +21,11 @@ public sealed class ContratoSobreBancoLocalTests : ContratoDeIdempotencia, IAsyn
     private const string AtributoDeExpiracao = "expiration";
     private const int PortaDoBanco = 8000;
 
+    // Quem avalia o vencimento da reserva é o banco, contra o relógio do servidor, então
+    // aqui a espera é real e o prazo precisa ser curto. Na produção ele é maior que o tempo
+    // máximo de execução; o valor não altera o comportamento sob prova, só a duração dela.
+    private static readonly TimeSpan s_prazoEmAndamento = TimeSpan.FromSeconds(2);
+
     private readonly IContainer _container = new ContainerBuilder(ImagemDoBanco)
         .WithPortBinding(PortaDoBanco, true)
         // A espera é pela porta publicada no host, e não pela porta interna: a imagem do
@@ -33,6 +38,11 @@ public sealed class ContratoSobreBancoLocalTests : ContratoDeIdempotencia, IAsyn
 
     protected override IIdempotencyStore Store =>
         _store ?? throw new InvalidOperationException("Armazenamento ainda não inicializado.");
+
+    // A folga sobre o prazo cobre a diferença de relógio entre o processo de teste e o
+    // contêiner, que é quem decide o vencimento.
+    protected override Task VencerReservaAsync() =>
+        Task.Delay(s_prazoEmAndamento.Add(TimeSpan.FromSeconds(1)));
 
     public async Task InitializeAsync()
     {
@@ -59,7 +69,11 @@ public sealed class ContratoSobreBancoLocalTests : ContratoDeIdempotencia, IAsyn
             .WithDynamoDBClient(_cliente)
             .Build();
 
-        _store = new PowertoolsIdempotencyStore(persistencia, TimeSpan.FromHours(24));
+        _store = new PowertoolsIdempotencyStore(
+            persistencia,
+            TimeSpan.FromHours(24),
+            s_prazoEmAndamento
+        );
     }
 
     public async Task DisposeAsync()

@@ -10,6 +10,10 @@ public abstract class ContratoDeIdempotencia
 {
     protected abstract IIdempotencyStore Store { get; }
 
+    // Leva a reserva além do próprio prazo sem promovê-la, para exercitar o vencimento.
+    // Cada derivação escolhe como: adiantando o relógio ou esperando de fato.
+    protected abstract Task VencerReservaAsync();
+
     [Fact]
     public async Task PrimeiraMarcacaoDaChaveDeveDevolverVerdadeiro()
     {
@@ -26,10 +30,43 @@ public abstract class ContratoDeIdempotencia
         string chave = NovaChave();
 
         bool primeira = await Store.TryMarkAsync(chave, CancellationToken.None);
+        await Store.MarcarConclusaoAsync(chave, CancellationToken.None);
         bool repetida = await Store.TryMarkAsync(chave, CancellationToken.None);
 
         primeira.Should().BeTrue();
         repetida.Should().BeFalse();
+    }
+
+    // O caminho que a separação em duas fases existe para abrir: processamento que começou
+    // e não terminou não pode bloquear a chave, senão a reentrega da mensagem é descartada
+    // sem que o efeito de negócio tenha acontecido.
+    [Fact]
+    public async Task ChaveReservadaENaoPromovidaDeveSerMarcavelDeNovoAposOVencimento()
+    {
+        string chave = NovaChave();
+
+        bool primeira = await Store.TryMarkAsync(chave, CancellationToken.None);
+        await VencerReservaAsync();
+        bool aposVencimento = await Store.TryMarkAsync(chave, CancellationToken.None);
+
+        primeira.Should().BeTrue();
+        aposVencimento.Should().BeTrue();
+    }
+
+    // O contrapeso do caso anterior: a promoção precisa durar além do prazo da reserva,
+    // senão a deduplicação de mensagem efetivamente processada seria afrouxada.
+    [Fact]
+    public async Task ChavePromovidaNaoDeveSerMarcavelDeNovoAposOVencimentoDaReserva()
+    {
+        string chave = NovaChave();
+
+        bool primeira = await Store.TryMarkAsync(chave, CancellationToken.None);
+        await Store.MarcarConclusaoAsync(chave, CancellationToken.None);
+        await VencerReservaAsync();
+        bool aposVencimento = await Store.TryMarkAsync(chave, CancellationToken.None);
+
+        primeira.Should().BeTrue();
+        aposVencimento.Should().BeFalse();
     }
 
     [Fact]

@@ -13,6 +13,8 @@ namespace Fcg.Notifications.Fn.Tests;
 // roteador é o real; a fronteira de deduplicação é substituída por dublê.
 public class FunctionTests
 {
+    private static readonly TimeSpan s_prazoEmAndamento = TimeSpan.FromSeconds(60);
+
     [Fact]
     public async Task DeveProcessarLoteRealProduzindoBoasVindasUmaVez()
     {
@@ -115,6 +117,34 @@ public class FunctionTests
         contexto.BoasVindas.Collector.GetSnapshot().Should().ContainSingle();
     }
 
+    // A prova de que a marcação da primeira tentativa não suprime o efeito na reentrega: a
+    // reserva da tentativa que falhou vence sem ser promovida, então a segunda entrega
+    // volta a obtê-la e despacha. O efeito acontece uma vez, não zero nem duas.
+    [Fact]
+    public async Task DeveProduzirEfeitoUmaVezQuandoPrimeiraEntregaFalhaTemporariamente()
+    {
+        var relogio = new RelogioDeTeste();
+        var idempotencia = new IdempotencyStoreEmMemoria(relogio.Agora, s_prazoEmAndamento);
+        var contexto = new ContextoDeFuncao(
+            idempotencia,
+            falhaNoRoteamento: new TimeoutException("Destino indisponível."),
+            falharApenasNaPrimeiraChamada: true
+        );
+
+        Func<Task> primeiraEntrega = () =>
+            contexto.Funcao.ProcessarLoteAsync(PayloadFixture.LoteReal(), CancellationToken.None);
+
+        await primeiraEntrega.Should().ThrowAsync<TimeoutException>();
+        contexto.BoasVindas.Collector.GetSnapshot().Should().BeEmpty();
+
+        // A reentrega do broker só chega depois de a reserva da tentativa anterior vencer.
+        relogio.Avancar(s_prazoEmAndamento.Add(TimeSpan.FromSeconds(1)));
+
+        await contexto.Funcao.ProcessarLoteAsync(PayloadFixture.LoteReal(), CancellationToken.None);
+
+        contexto.BoasVindas.Collector.GetSnapshot().Should().ContainSingle();
+    }
+
     [Fact]
     public async Task DeveCarregarIdentificacaoECorrelacaoNoEscopoDoRegistro()
     {
@@ -146,14 +176,18 @@ internal sealed class ContextoDeFuncao
 {
     public ContextoDeFuncao(
         IIdempotencyStore? idempotencia = null,
-        Exception? falhaNoRoteamento = null
+        Exception? falhaNoRoteamento = null,
+        bool falharApenasNaPrimeiraChamada = false
     )
     {
         Idempotencia = idempotencia ?? new IdempotencyStoreEmMemoria();
 
         ILogger<EnviarBoasVindasHandler> logBoasVindas = falhaNoRoteamento is null
             ? BoasVindas
-            : new LoggerQueFalha<EnviarBoasVindasHandler>(falhaNoRoteamento);
+            : new LoggerQueFalha<EnviarBoasVindasHandler>(
+                falhaNoRoteamento,
+                falharApenasNaPrimeiraChamada ? BoasVindas : null
+            );
 
         Funcao = new Function(
             Idempotencia,
@@ -181,9 +215,13 @@ internal sealed class ContextoDeFuncao
 
 // Registrador que falha ao registrar. Como o efeito dos handlers herdados é registrar em
 // log, é por aqui que uma falha nasce dentro do roteamento sem tocar em código herdado nem
-// exigir interface criada só para teste.
-internal sealed class LoggerQueFalha<T>(Exception falha) : ILogger<T>
+// exigir interface criada só para teste. Quando recebe um sucessor, falha apenas na
+// primeira chamada e delega as seguintes — é o que permite exercitar a entrega que falha e
+// a reentrega que conclui com o mesmo roteador.
+internal sealed class LoggerQueFalha<T>(Exception falha, ILogger<T>? sucessor = null) : ILogger<T>
 {
+    private int _chamadas;
+
     public IDisposable? BeginScope<TState>(TState state)
         where TState : notnull => null;
 
@@ -195,5 +233,24 @@ internal sealed class LoggerQueFalha<T>(Exception falha) : ILogger<T>
         TState state,
         Exception? exception,
         Func<TState, Exception?, string> formatter
-    ) => throw falha;
+    )
+    {
+        if (sucessor is null || Interlocked.Increment(ref _chamadas) == 1)
+        {
+            throw falha;
+        }
+
+        sucessor.Log(logLevel, eventId, state, exception, formatter);
+    }
+}
+
+// Relógio controlado pelo teste, para que o vencimento da reserva seja exercitado sem
+// esperar tempo real.
+internal sealed class RelogioDeTeste
+{
+    private DateTimeOffset _agora = DateTimeOffset.UtcNow;
+
+    public Func<DateTimeOffset> Agora => () => _agora;
+
+    public void Avancar(TimeSpan intervalo) => _agora = _agora.Add(intervalo);
 }

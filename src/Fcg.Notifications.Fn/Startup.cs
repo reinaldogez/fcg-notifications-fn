@@ -18,6 +18,12 @@ internal static class Startup
     private const string VariavelJanela = "IDEMPOTENCY_TTL_HOURS";
     private const double JanelaPadraoEmHoras = 24;
 
+    // Prazo da reserva, maior que o tempo máximo de execução declarado para a função: uma
+    // execução ainda viva não pode ter a reserva sobrescrita por outra entrega, senão as
+    // duas despachariam. Fica próximo dele para que reserva órfã de execução interrompida
+    // libere a chave em segundos, em vez de travá-la pela janela inteira.
+    private static readonly TimeSpan s_prazoEmAndamento = TimeSpan.FromSeconds(60);
+
     public static ServiceProvider Construir()
     {
         var servicos = new ServiceCollection();
@@ -34,7 +40,8 @@ internal static class Startup
 
         servicos.AddSingleton<IIdempotencyStore>(_ => new PowertoolsIdempotencyStore(
             ConstruirArmazenamento(),
-            JanelaDeDeduplicacao()
+            JanelaDeDeduplicacao(),
+            s_prazoEmAndamento
         ));
 
         return servicos.BuildServiceProvider();

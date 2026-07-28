@@ -77,6 +77,19 @@ public sealed class Function(
                 }
 
                 await dispatcher.DispatchAsync(envelope, ct);
+
+                try
+                {
+                    await idempotency.MarcarConclusaoAsync(envelope.MessageId, ct);
+                }
+                catch (Exception ex)
+                {
+                    // O efeito de negócio já aconteceu, então esta falha não pode ser
+                    // tratada como falha do despacho: relançar pediria reentrega de uma
+                    // mensagem já processada e duplicaria o efeito. A reserva vence sozinha
+                    // e uma eventual reentrega reprocessa, o que é preferível a duplicar.
+                    logger.LogError(ex, "Falha ao concluir a marcação de mensagem processada.");
+                }
             }
             catch (Exception ex) when (ClassificadorErro.EhTransiente(ex))
             {
