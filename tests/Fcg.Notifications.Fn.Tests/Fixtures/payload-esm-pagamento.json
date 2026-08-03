@@ -1,6 +1,6 @@
 {
   "eventSource": "aws:rmq",
-  "eventSourceArn": "arn:aws:mq:us-east-1:538003079756:broker:fcg-broker:b-1e28f6fe-fcb1-4b00-b4f8-2e09dfdd2783",
+  "eventSourceArn": "arn:aws:mq:us-east-1:000000000000:broker:fcg-broker:b-00000000-0000-0000-0000-000000000000",
   "rmqMessagesByQueue": {
     "payment-processed.fcg-notifications-fn::/": [
       {
