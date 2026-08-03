@@ -168,6 +168,35 @@ public class FunctionTests
         escopo["messageId"].Should().Be(identificador);
         escopo["correlationId"].Should().Be(correlacao);
     }
+
+    // O registro de descarte é o que se procura quando uma mensagem desaparece, então é
+    // onde a identificação mais importa. O caminho de sucesso registra dentro da região
+    // protegida e não prova nada sobre os blocos de captura: só um descarte prova que o
+    // escopo continua vivo quando o tratamento de erro registra.
+    [Fact]
+    public async Task DeveCarregarIdentificacaoNoEscopoDoRegistroDeDescarte()
+    {
+        var contexto = new ContextoDeFuncao();
+        string base64 = PayloadFixture.Base64ComTipo("urn:message:Outro:Evento");
+        string identificador = EnvelopeParser.Parse(base64).MessageId!;
+
+        await contexto.Funcao.ProcessarLoteAsync(
+            PayloadFixture.Lote(base64),
+            CancellationToken.None
+        );
+
+        FakeLogRecord registro = contexto
+            .Orquestrador.Collector.GetSnapshot()
+            .Should()
+            .ContainSingle()
+            .Subject;
+        registro.Level.Should().Be(LogLevel.Error);
+
+        var escopo =
+            (IReadOnlyDictionary<string, object>)registro.Scopes.Should().ContainSingle().Subject!;
+
+        escopo["messageId"].Should().Be(identificador);
+    }
 }
 
 // Os handlers herdados apenas registram, então o registrador falso de cada um é o ponto de

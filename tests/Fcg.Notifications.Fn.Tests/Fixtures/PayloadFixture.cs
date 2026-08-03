@@ -71,6 +71,14 @@ internal static class PayloadFixture
                 UrnPagamento,
                 CorpoDePagamento(PaymentStatus.Rejected, "Cartão recusado")
             ),
+            // A amostra ainda não traz envelope de pagamento vindo do fio. Sintetizar aqui
+            // seria ler o documento com as mesmas opções usadas para escrevê-lo, o que não
+            // exercita a convenção do produtor — que é o único motivo de este caso existir
+            // separado dos dois acima. Quando a amostra ganhar o envelope capturado, este
+            // ramo passa a lê-lo em vez de lançar.
+            "payment-capturado" => throw new InvalidOperationException(
+                "A amostra ainda não contém envelope de pagamento capturado do ambiente real."
+            ),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(caso),
                 caso,

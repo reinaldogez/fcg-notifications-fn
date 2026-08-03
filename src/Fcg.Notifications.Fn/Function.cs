@@ -49,20 +49,34 @@ public sealed class Function(
     {
         foreach (string base64Body in ExtrairMensagens(evento))
         {
-            // A decodificação fica dentro da região protegida: envelope malformado é
-            // falha de uma mensagem só, e não pode derrubar o lote inteiro.
+            MessageEnvelope envelope;
+
+            // A decodificação é protegida à parte: envelope malformado é falha de uma
+            // mensagem só e não pode derrubar o lote inteiro. Fica fora do escopo de log
+            // porque, sem envelope decodificado, ainda não há identificador para nomeá-lo.
             try
             {
-                MessageEnvelope envelope = EnvelopeParser.Parse(base64Body);
+                envelope = EnvelopeParser.Parse(base64Body);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Envelope malformado. Descartando após registro.");
+                continue;
+            }
 
-                using IDisposable? escopo = logger.BeginScope(
-                    new Dictionary<string, object>
-                    {
-                        ["messageId"] = envelope.MessageId ?? "desconhecido",
-                        ["correlationId"] = envelope.CorrelationId ?? "desconhecido",
-                    }
-                );
+            // O escopo abre antes da região protegida, e não dentro dela, para que os
+            // registros dos blocos de captura também o carreguem: o registro de descarte é
+            // justamente o que se procura quando uma mensagem desaparece.
+            using IDisposable? escopo = logger.BeginScope(
+                new Dictionary<string, object>
+                {
+                    ["messageId"] = envelope.MessageId ?? "desconhecido",
+                    ["correlationId"] = envelope.CorrelationId ?? "desconhecido",
+                }
+            );
 
+            try
+            {
                 if (envelope.MessageId is null)
                 {
                     throw new InvalidOperationException(
@@ -120,10 +134,16 @@ public sealed class Function(
         {
             foreach (JsonElement mensagem in fila.Value.EnumerateArray())
             {
-                if (mensagem.TryGetProperty("data", out JsonElement dado))
+                // Mensagem sem corpo utilizável é descartada aqui em vez de lançar. Como
+                // este método é um iterador preguiçoso, uma exceção daqui nasceria no
+                // cabeçalho do laço que o consome, fora da região protegida, e derrubaria o
+                // lote inteiro em vez de descartar uma mensagem só.
+                if (
+                    mensagem.TryGetProperty("data", out JsonElement dado)
+                    && dado.GetString() is { Length: > 0 } corpo
+                )
                 {
-                    yield return dado.GetString()
-                        ?? throw new InvalidOperationException("Campo de dado vazio na mensagem.");
+                    yield return corpo;
                 }
             }
         }

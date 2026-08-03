@@ -26,7 +26,7 @@ public class ContratoDeEventosTests
     public void DeveDesserializarPagamentoComValorMonetarioPreservado()
     {
         PaymentProcessedEvent evt = PayloadFixture.LerEvento<PaymentProcessedEvent>(
-            "payment-processed"
+            "payment-capturado"
         );
 
         evt.OrderId.Should().NotBeEmpty();
