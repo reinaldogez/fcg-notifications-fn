@@ -13,10 +13,17 @@ internal static class PayloadFixture
     private const string UrnUsuario = "urn:message:Fcg.Contracts.Events:UserCreatedEvent";
     private const string UrnPagamento = "urn:message:Fcg.Contracts.Events:PaymentProcessedEvent";
     private const string FilaSintetica = "sintetica.fcg-notifications-fn::/";
+    private const string ArquivoUsuario = "payload-esm-real.json";
+    private const string ArquivoPagamento = "payload-esm-pagamento.json";
 
-    public static string PrimeiraMensagemBase64()
+    public static string PrimeiraMensagemBase64() => PrimeiraMensagemBase64De(ArquivoUsuario);
+
+    // As duas amostras vivem em arquivos separados porque a raiz de criação de usuário é
+    // consumida inteira como lote, e acrescentar a mensagem de pagamento a ela mudaria o
+    // número de efeitos que os testes de orquestração medem.
+    private static string PrimeiraMensagemBase64De(string arquivo)
     {
-        using var documento = JsonDocument.Parse(File.ReadAllText(Caminho()));
+        using var documento = JsonDocument.Parse(File.ReadAllText(Caminho(arquivo)));
 
         JsonElement porFila = documento.RootElement.GetProperty("rmqMessagesByQueue");
         JsonElement primeiraFila = porFila.EnumerateObject().First().Value;
@@ -29,7 +36,7 @@ internal static class PayloadFixture
     // A raiz da amostra capturada, na forma exata em que o gatilho a entrega.
     public static JsonElement LoteReal()
     {
-        using var documento = JsonDocument.Parse(File.ReadAllText(Caminho()));
+        using var documento = JsonDocument.Parse(File.ReadAllText(Caminho(ArquivoUsuario)));
 
         return documento.RootElement.Clone();
     }
@@ -71,14 +78,10 @@ internal static class PayloadFixture
                 UrnPagamento,
                 CorpoDePagamento(PaymentStatus.Rejected, "Cartão recusado")
             ),
-            // A amostra ainda não traz envelope de pagamento vindo do fio. Sintetizar aqui
-            // seria ler o documento com as mesmas opções usadas para escrevê-lo, o que não
-            // exercita a convenção do produtor — que é o único motivo de este caso existir
-            // separado dos dois acima. Quando a amostra ganhar o envelope capturado, este
-            // ramo passa a lê-lo em vez de lançar.
-            "payment-capturado" => throw new InvalidOperationException(
-                "A amostra ainda não contém envelope de pagamento capturado do ambiente real."
-            ),
+            // Envelope de pagamento vindo do fio, distinto dos dois sintetizados acima: um
+            // documento escrito aqui seria lido com as mesmas opções usadas para escrevê-lo
+            // e não exercitaria a convenção do produtor, que é o motivo de este caso existir.
+            "payment-capturado" => EnvelopeParser.Parse(PrimeiraMensagemBase64De(ArquivoPagamento)),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(caso),
                 caso,
@@ -170,5 +173,5 @@ internal static class PayloadFixture
     private static string Codificar(JsonObject envelope) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(envelope.ToJsonString()));
 
-    private static string Caminho() => Path.Combine("Fixtures", "payload-esm-real.json");
+    private static string Caminho(string arquivo) => Path.Combine("Fixtures", arquivo);
 }

@@ -26,5 +26,6 @@
 
   <ItemGroup>
     <None Update="Fixtures\payload-esm-real.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\payload-esm-pagamento.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -18,11 +18,7 @@ public class ContratoDeEventosTests
         evt.Name.Should().NotBeNullOrWhiteSpace();
     }
 
-    [Fact(
-        Skip = "Aguarda amostra de pagamento capturada do ambiente real: um envelope montado "
-            + "aqui seria lido com as mesmas opções usadas para escrevê-lo e não exerceria a "
-            + "convenção do produtor, que é justamente o que esta asserção existe para vigiar."
-    )]
+    [Fact]
     public void DeveDesserializarPagamentoComValorMonetarioPreservado()
     {
         PaymentProcessedEvent evt = PayloadFixture.LerEvento<PaymentProcessedEvent>(
