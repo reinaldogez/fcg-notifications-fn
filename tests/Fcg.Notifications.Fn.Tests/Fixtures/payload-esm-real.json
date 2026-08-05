@@ -1,0 +1,90 @@
+{
+  "eventSourceArn": "arn:aws:mq:us-east-1:000000000000:broker:fcg-broker:b-00000000-0000-0000-0000-000000000000",
+  "rmqMessagesByQueue": {
+    "user-created.fcg-notifications::/": [
+      {
+        "basicProperties": {
+          "contentType": "application/vnd.masstransit+json",
+          "contentEncoding": null,
+          "headers": {
+            "MT-Activity-Id": {
+              "bytes": [
+                48,
+                48,
+                45,
+                54,
+                99,
+                54,
+                56,
+                51,
+                99,
+                56,
+                100,
+                52,
+                99,
+                52,
+                52,
+                50,
+                51,
+                100,
+                57,
+                51,
+                48,
+                51,
+                99,
+                50,
+                99,
+                100,
+                51,
+                52,
+                102,
+                52,
+                52,
+                54,
+                97,
+                97,
+                100,
+                45,
+                51,
+                97,
+                100,
+                99,
+                51,
+                49,
+                53,
+                100,
+                50,
+                55,
+                99,
+                98,
+                50,
+                100,
+                99,
+                102,
+                45,
+                48,
+                49
+              ]
+            },
+            "x-dotnet-pub-seq-no": 2
+          },
+          "deliveryMode": 2,
+          "priority": null,
+          "correlationId": null,
+          "replyTo": null,
+          "expiration": null,
+          "messageId": "01000000-611e-bd2c-9f2e-08dee5caab02",
+          "timestamp": null,
+          "type": null,
+          "userId": null,
+          "appId": null,
+          "clusterId": null,
+          "bodySize": 1303
+        },
+        "redelivered": false,
+        "data": "ewogICJtZXNzYWdlSWQiOiAiMDEwMDAwMDAtNjExZS1iZDJjLTlmMmUtMDhkZWU1Y2FhYjAyIiwKICAicmVxdWVzdElkIjogbnVsbCwKICAiY29ycmVsYXRpb25JZCI6IG51bGwsCiAgImNvbnZlcnNhdGlvbklkIjogIjAxMDAwMDAwLTYxMWUtYmQyYy1hYmExLTA4ZGVlNWNhYWIwMiIsCiAgImluaXRpYXRvcklkIjogbnVsbCwKICAic291cmNlQWRkcmVzcyI6ICJyYWJiaXRtcXM6Ly9iLTAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMC5tcS51cy1lYXN0LTEub24uYXdzLzAwMDAwMDAwMDAwMF9GY2dJZGVudGl0eUFwaV9idXNfYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE/dGVtcG9yYXJ5PXRydWUiLAogICJkZXN0aW5hdGlvbkFkZHJlc3MiOiAicmFiYml0bXFzOi8vYi0wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAubXEudXMtZWFzdC0xLm9uLmF3cy91c2VyLWNyZWF0ZWQiLAogICJyZXNwb25zZUFkZHJlc3MiOiBudWxsLAogICJmYXVsdEFkZHJlc3MiOiBudWxsLAogICJtZXNzYWdlVHlwZSI6IFsKICAgICJ1cm46bWVzc2FnZTpGY2cuQ29udHJhY3RzLkV2ZW50czpVc2VyQ3JlYXRlZEV2ZW50IgogIF0sCiAgIm1lc3NhZ2UiOiB7CiAgICAiZXZlbnRWZXJzaW9uIjogMSwKICAgICJvY2N1cnJlZEF0IjogIjIwMjYtMDctMTlUMTk6MTk6MzQuODQxMDcwMiswMDowMCIsCiAgICAidXNlcklkIjogImUzOTUyMjJjLTQzODMtNDIyNy04OTAzLWE4MzFmN2RlZWFkMiIsCiAgICAibmFtZSI6ICJTcGlrZSBMYXRlbmNpYSAxIiwKICAgICJlbWFpbCI6ICJzcGlrZTEubGF0MS4xNzg0NDg4Nzc0Mzk0QGZjZy5sb2NhbCIKICB9LAogICJleHBpcmF0aW9uVGltZSI6IG51bGwsCiAgInNlbnRUaW1lIjogIjIwMjYtMDctMTlUMTk6MTk6MzQuODQxOTM3NFoiLAogICJoZWFkZXJzIjogewogICAgIk1ULUFjdGl2aXR5LUlkIjogIjAwLTZjNjgzYzhkNGM0NDIzZDkzMDNjMmNkMzRmNDQ2YWFkLTNhZGMzMTVkMjdjYjJkY2YtMDEiCiAgfSwKICAiaG9zdCI6IHsKICAgICJtYWNoaW5lTmFtZSI6ICIwMDAwMDAwMDAwMDAiLAogICAgInByb2Nlc3NOYW1lIjogIkZjZy5JZGVudGl0eS5BcGkiLAogICAgInByb2Nlc3NJZCI6IDEsCiAgICAiYXNzZW1ibHkiOiAiRmNnLklkZW50aXR5LkFwaSIsCiAgICAiYXNzZW1ibHlWZXJzaW9uIjogIjEuMC4wLjAiLAogICAgImZyYW1ld29ya1ZlcnNpb24iOiAiMTAuMC4xMCIsCiAgICAibWFzc1RyYW5zaXRWZXJzaW9uIjogIjguNS4xMC4wIiwKICAgICJvcGVyYXRpbmdTeXN0ZW1WZXJzaW9uIjogIlVuaXggNi4xOC4zMy4yIgogIH0KfQ=="
+      }
+    ]
+  },
+  "eventSource": "aws:rmq"
+}

@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build-e-testes:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar o SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # A imagem do executor não traz mais o binário do terraform, então a verificação
+      # de formatação precisa instalá-lo. A versão é a mesma usada na verificação local,
+      # porque a forma canônica do formatador pode mudar entre versões.
+      - name: Instalar o terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.8
+          terraform_wrapper: false
+
+      - name: Autenticar na fonte de pacotes
+        run: |
+          dotnet nuget update source github-fcg \
+            --username ${{ github.actor }} \
+            --password ${{ secrets.GITHUB_TOKEN }} \
+            --store-password-in-clear-text
+
+      - name: Restaurar
+        run: dotnet restore
+
+      - name: Compilar
+        run: dotnet build --no-restore -c Release
+
+      - name: Verificar estilo
+        run: dotnet format style --verify-no-changes --no-restore
+
+      - name: Executar testes
+        run: dotnet test --no-build -c Release
+
+      - name: Verificar formatação da infraestrutura
+        run: terraform fmt -check -recursive terraform/

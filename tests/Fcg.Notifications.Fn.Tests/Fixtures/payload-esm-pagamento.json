@@ -1,0 +1,17 @@
+{
+  "eventSource": "aws:rmq",
+  "eventSourceArn": "arn:aws:mq:us-east-1:000000000000:broker:fcg-broker:b-00000000-0000-0000-0000-000000000000",
+  "rmqMessagesByQueue": {
+    "payment-processed.fcg-notifications-fn::/": [
+      {
+        "basicProperties": {
+          "contentType": "application/vnd.masstransit+json",
+          "headers": {},
+          "deliveryMode": 2
+        },
+        "redelivered": false,
+        "data": "eyJtZXNzYWdlSWQiOiAiZmFmZjk1MzgtZDA5OS00N2VkLTljNjQtYTE4NmFhNGIzNDlmIiwgImNvbnZlcnNhdGlvbklkIjogImViYWZlZmQzLWRhZDItNGYxMC04M2M5LWExYTNkMWU3ZWY0NCIsICJzb3VyY2VBZGRyZXNzIjogInJhYmJpdG1xOi8vbG9jYWxob3N0L3B1YmxpY2Fkb3Itc2Vzc2FvIiwgImRlc3RpbmF0aW9uQWRkcmVzcyI6ICJyYWJiaXRtcTovL2xvY2FsaG9zdC9wYXltZW50LXByb2Nlc3NlZCIsICJtZXNzYWdlVHlwZSI6IFsidXJuOm1lc3NhZ2U6RmNnLkNvbnRyYWN0cy5FdmVudHM6UGF5bWVudFByb2Nlc3NlZEV2ZW50Il0sICJtZXNzYWdlIjogeyJldmVudFZlcnNpb24iOiAxLCAib2NjdXJyZWRBdCI6ICIyMDI2LTA3LTI2VDIxOjEwOjAwWiIsICJwYXltZW50SWQiOiAiODg4ODg4ODgtODg4OC04ODg4LTg4ODgtODg4ODg4ODg4ODg4IiwgIm9yZGVySWQiOiAiOTk5OTk5OTktOTk5OS05OTk5LTk5OTktOTk5OTk5OTk5OTk5IiwgInVzZXJJZCI6ICIxMTExMTExMS0xMTExLTExMTEtMTExMS0xMTExMTExMTExMTEiLCAidXNlckVtYWlsIjogInJlaW5hbGRvQGV4ZW1wbG8uY29tIiwgInVzZXJOYW1lIjogIlJlaW5hbGRvIEdleiIsICJnYW1lSWQiOiAiYWFhYWFhYWEtYWFhYS1hYWFhLWFhYWEtYWFhYWFhYWFhYWFhIiwgImdhbWVOYW1lIjogIkhvbGxvdyBLbmlnaHQgU2lsa3NvbmciLCAicHJpY2UiOiAiMTk5LjkwIiwgInN0YXR1cyI6IDEsICJyZWplY3Rpb25SZWFzb24iOiBudWxsfSwgInNlbnRUaW1lIjogIjIwMjYtMDctMjZUMjM6NTM6NDQuODQwWiJ9"
+      }
+    ]
+  }
+}
