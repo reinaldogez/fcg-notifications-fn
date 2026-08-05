@@ -1,4 +1,5 @@
 using Amazon.DynamoDBv2.Model;
+using AWS.Lambda.Powertools.Idempotency.Exceptions;
 using FluentAssertions;
 
 namespace Fcg.Notifications.Fn.Tests;
@@ -24,6 +25,7 @@ public class ClassificadorErroTests
             new TimeoutException(),
             new ProvisionedThroughputExceededException("limite"),
             new HttpRequestException("rede"),
+            new IdempotencyItemAlreadyExistsException("reserva viva em outra execução"),
         ];
 
     public static TheoryData<Exception> FalhasDefinitivas() =>

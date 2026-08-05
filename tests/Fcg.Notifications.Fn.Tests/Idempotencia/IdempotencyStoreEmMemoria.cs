@@ -1,3 +1,4 @@
+using AWS.Lambda.Powertools.Idempotency.Exceptions;
 using Fcg.Notifications.Fn.Abstractions;
 
 namespace Fcg.Notifications.Fn.Tests.Idempotencia;
@@ -41,9 +42,19 @@ internal sealed class IdempotencyStoreEmMemoria : IIdempotencyStore
     {
         if (_registros.TryGetValue(messageId, out DateTimeOffset? vencimento))
         {
-            if (vencimento is not DateTimeOffset prazo || prazo > _relogio())
+            if (vencimento is null)
             {
                 return Task.FromResult(false);
+            }
+
+            if (vencimento is DateTimeOffset prazo && prazo > _relogio())
+            {
+                // Reserva de outra execução ainda viva: a implementação real lança aqui, e o
+                // dublê precisa divergir do mesmo jeito para que o classificador de erro seja
+                // exercitado por quem consome esta fronteira em teste.
+                throw new IdempotencyItemAlreadyExistsException(
+                    "Reserva ainda viva em outra execução."
+                );
             }
         }
 

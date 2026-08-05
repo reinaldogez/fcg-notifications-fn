@@ -11,6 +11,11 @@ internal static class ClassificadorErro
             Amazon.DynamoDBv2.Model.ProvisionedThroughputExceededException => true,
             HttpRequestException => true,
 
+            // Reserva de deduplicação ainda viva em outra execução: relançada de propósito
+            // para que o broker reentregue depois que o prazo da reserva vencer.
+            AWS.Lambda.Powertools.Idempotency.Exceptions.IdempotencyItemAlreadyExistsException =>
+                true,
+
             // Determinísticas: contrato violado ou dado malformado. Repetir produz o
             // mesmo erro.
             NotSupportedException => false,

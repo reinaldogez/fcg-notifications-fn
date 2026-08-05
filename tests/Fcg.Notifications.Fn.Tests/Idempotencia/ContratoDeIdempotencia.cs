@@ -1,3 +1,4 @@
+using AWS.Lambda.Powertools.Idempotency.Exceptions;
 using Fcg.Notifications.Fn.Abstractions;
 using FluentAssertions;
 
@@ -67,6 +68,21 @@ public abstract class ContratoDeIdempotencia
 
         primeira.Should().BeTrue();
         aposVencimento.Should().BeFalse();
+    }
+
+    // O caso concorrente: a segunda entrega chega enquanto a primeira ainda detém a
+    // reserva, não vencida e não promovida. Precisa lançar, não devolver falso — devolver
+    // falso classificaria a mensagem como já concluída, e ela nunca foi despachada.
+    [Fact]
+    public async Task SegundaMarcacaoComReservaAindaVivaDeveLancar()
+    {
+        string chave = NovaChave();
+
+        bool primeira = await Store.TryMarkAsync(chave, CancellationToken.None);
+        Func<Task> segunda = () => Store.TryMarkAsync(chave, CancellationToken.None);
+
+        primeira.Should().BeTrue();
+        await segunda.Should().ThrowAsync<IdempotencyItemAlreadyExistsException>();
     }
 
     [Fact]
