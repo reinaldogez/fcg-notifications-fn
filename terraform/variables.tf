@@ -32,10 +32,12 @@ variable "broker_secret_arn" {
   type        = string
 }
 
+# Sem valor padrão de propósito. O caminho aponta para um artefato de build, e um padrão
+# faria o plano fechar verde sobre um pacote antigo esquecido no disco, republicando nada.
+# Sem padrão, quem não empacotou recebe erro de variável ausente antes de aplicar.
 variable "package_path" {
-  description = "Caminho do pacote compactado gerado pelo empacotamento."
+  description = "Caminho do pacote compactado gerado pelo empacotamento, relativo ao diretório de infraestrutura."
   type        = string
-  default     = "../fcg-notifications-fn.zip"
 }
 
 # Ponto de ajuste na primeira aplicação: o valor inicial é o mínimo da plataforma e sobe
