@@ -24,6 +24,30 @@ das demais do lote.
 - `tests/Fcg.Notifications.Fn.Tests` — suíte local, sem nuvem e sem broker.
 - `terraform/` — infraestrutura declarada.
 
+## Pré-requisitos
+
+| Ferramenta | Exigida para |
+|---|---|
+| SDK do .NET 10 | Compilar, testar e empacotar. |
+| `Amazon.Lambda.Tools` | Empacotar, e também aplicar a infraestrutura. |
+| Motor de contêiner | Uma das derivações do contrato de deduplicação. |
+| Terraform 1.9 ou superior | Aplicar a infraestrutura. |
+| Credencial do feed privado de pacotes | Restaurar dependências. |
+
+O SDK não traz a ferramenta de empacotamento. Ela é instalada à parte, no nível do usuário:
+
+```bash
+dotnet tool install -g Amazon.Lambda.Tools
+```
+
+A exigência dela ao aplicar não é óbvia: a infraestrutura declara o empacotamento e chama
+essa ferramenta durante a aplicação, então uma máquina que só tenha o Terraform falha no
+meio da aplicação, e não na validação. Vale conferir antes de aplicar de uma máquina nova:
+
+```bash
+dotnet lambda --help
+```
+
 ## Compilar
 
 ```bash
@@ -68,13 +92,8 @@ Lidas pela composição em tempo de execução:
 dotnet lambda package -pl src/Fcg.Notifications.Fn -o publish/function.zip -c Release
 ```
 
-Exige a ferramenta de empacotamento instalada globalmente, o que não vem com o SDK:
-
-```bash
-dotnet tool install -g Amazon.Lambda.Tools
-```
-
-Sem ela o comando falha como inexistente, e não como falha de empacotamento. O compactado
+Exige a ferramenta de empacotamento dos pré-requisitos. Sem ela o comando falha como
+inexistente, e não como falha de empacotamento. O compactado
 sai com todos os assemblies na raiz, sem subdiretório — é o layout que o runtime gerenciado
 exige para resolver o handler.
 
@@ -97,7 +116,10 @@ O empacotamento faz parte do plano. O disparador observa as somas dos arquivos d
 do projeto: quando alguma muda, o pacote é reconstruído durante a aplicação e a função
 recebe o código novo; quando nenhuma muda, não há o que reconstruir nem o que publicar.
 
-Aplicar exige a ferramenta de empacotamento na máquina, porque é ela que a aplicação chama.
+Por isso aplicar exige o SDK, a ferramenta de empacotamento e o código-fonte na máquina, e
+não só o Terraform: a aplicação compila o projeto. A árvore precisa estar completa, porque o
+disparador lê `src/` a partir do diretório de infraestrutura — um checkout que traga apenas
+`terraform/` calcula soma vazia e não acha o projeto para empacotar.
 
 O caminho do pacote é declarado em `package_path`, sem valor padrão. A variável é obrigatória
 de propósito: um padrão apontando para artefato de build deixaria a aplicação seguir sobre um
