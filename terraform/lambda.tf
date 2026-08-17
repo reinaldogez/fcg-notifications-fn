@@ -15,8 +15,14 @@ resource "aws_lambda_function" "fn" {
   runtime = "dotnet10"
   handler = "Fcg.Notifications.Fn::Fcg.Notifications.Fn.Function::HandleAsync"
 
-  filename         = var.package_path
-  source_code_hash = filebase64sha256(var.package_path)
+  filename = var.package_path
+
+  # A soma vem do disparador do empacotamento, e não do arquivo em disco. Ler o arquivo
+  # aqui mediria o pacote antigo: as expressões do plano são avaliadas antes de qualquer
+  # recurso ser criado, então o valor seria o de antes do empacotamento desta aplicação.
+  # Vindo do disparador, a soma muda junto com as fontes, que é o que decide se a função
+  # precisa de código novo.
+  source_code_hash = terraform_data.package.output
 
   memory_size = var.memory_size
   timeout     = 30

@@ -80,3 +80,25 @@ exige para resolver o handler.
 
 A alternativa `dotnet publish -c Release -o publish` seguida de compactação manual do
 diretório produz um pacote equivalente, e serve quando a ferramenta não está disponível.
+
+Empacotar à mão não é passo obrigatório antes de aplicar: a infraestrutura declara o
+empacotamento e o dispara sozinha quando o código mudou. O comando acima serve para
+conferir que o código empacota sem precisar de credencial da nuvem.
+
+## Aplicar
+
+```bash
+cd terraform
+terraform init
+terraform apply
+```
+
+O empacotamento faz parte do plano. O disparador observa as somas dos arquivos de código e
+do projeto: quando alguma muda, o pacote é reconstruído durante a aplicação e a função
+recebe o código novo; quando nenhuma muda, não há o que reconstruir nem o que publicar.
+
+Aplicar exige a ferramenta de empacotamento na máquina, porque é ela que a aplicação chama.
+
+O caminho do pacote é declarado em `package_path`, sem valor padrão. A variável é obrigatória
+de propósito: um padrão apontando para artefato de build deixaria a aplicação seguir sobre um
+pacote antigo esquecido no disco e reportar que não havia nada a mudar.
